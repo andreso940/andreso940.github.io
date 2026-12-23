@@ -24,10 +24,12 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 nav a{flex:1;text-align:center;padding:16px;color:var(--ink);text-decoration:none}nav a.on{color:var(--sea);font-weight:800;box-shadow:inset 0 3px var(--sea)}
 section{display:none}section.on{display:block}
 button{font:inherit;padding:6px 12px;border-radius:20px;border:1px solid var(--sea);background:var(--card);color:var(--ink)}button[aria-pressed=true]{background:var(--sea);color:var(--bg)}.d{display:grid;grid-template-columns:5.5em 1fr 2.5em 2.5em;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+textarea,input{font:inherit;max-width:100%}textarea{width:100%}#aviso{border:2px solid var(--sun);white-space:pre-wrap}
 </style></head><body><main>
 <h1>ClimApp San Andrés</h1>
 <section id="clima">
 <p><button data-p="sai">San Andrés</button> <button data-p="pva">Providencia</button> <button id="comp">Compartir</button></p>
+<div class="box" id="aviso" hidden></div>
 <div class="hero"><div id="estado">Cargando…</div><div class="t" id="temp">--°</div><div id="sens"></div></div>
 <p id="fuente" class="box"></p>
 <div class="grid"><div class="box">Humedad<br><b id="hum">--</b></div><div class="box">Viento<br><b id="vie">--</b></div><div class="box">Lluvia hoy<br><b id="llu">--</b></div></div>
@@ -47,6 +49,7 @@ button{font:inherit;padding:6px 12px;border-radius:20px;border:1px solid var(--s
 <details><summary>La Piscinita y West View</summary>Para nadar y hacer careteo en la costa occidental, con mar calmado.</details>
 <details><summary>La Loma</summary>Cultura raizal y la Primera Iglesia Bautista.</details>
 <div class="box">Con sol fuerte usa protector amigable con el arrecife, toma agua y no pises los corales.</div>
+<div id="extra"></div>
 <h2>Alrededores</h2>
 <details><summary>Johnny Cay</summary>Cayo de playa y palmeras frente al centro. Consulta el estado del mar antes de ir en lancha.</details>
 <details><summary>El Acuario (Rose Cay)</summary>Aguas poco profundas, buenas para ver peces.</details>
@@ -72,10 +75,13 @@ button{font:inherit;padding:6px 12px;border-radius:20px;border:1px solid var(--s
 </section>
 <section id="creador">
 <h2>Panel del creador</h2>
-<div id="login" class="box"><label>Código <input id="cod" type="password"></label> <button id="entrar">Entrar</button></div>
-<div id="panel" hidden><p>Un día por línea: fecha, mínima, máxima, cielo</p>
-<textarea id="txt" rows="7" style="width:100%" placeholder="2026-12-24,26,30,Nublado"></textarea>
-<button id="guardar">Guardar</button> <button id="copiar">Copiar archivo</button><p id="msg"></p></div>
+<div id="login" class="box"><label>Código <input id="cod" type="password" autocapitalize="off"></label> <button id="entrar">Entrar</button><p id="err"></p></div>
+<div id="panel" hidden>
+<p>Aviso para todos (déjalo vacío para ocultarlo)<textarea id="e_aviso" rows="3"></textarea></p>
+<p>Recomendaciones, una por línea<textarea id="e_rec" rows="5"></textarea></p>
+<p>Pronóstico de respaldo: fecha, mínima, máxima, cielo<textarea id="txt" rows="4" placeholder="2026-12-24,26,30,Nublado"></textarea></p>
+<p>Llave de GitHub (se guarda solo en este celular)<input id="llave" type="password" style="width:100%"></p>
+<button id="guardar">Publicar cambios</button><p id="msg"></p></div>
 </section>
 <p><a href="privacidad.html" style="color:var(--sea)">Privacidad</a></p>
 <p><a href="#creador" style="color:var(--sea)">Acceso del creador</a></p>
@@ -96,7 +102,7 @@ const ico=c=>c>=95?'⛈️':c>=51?'🌧️':c>=45?'🌫️':c>=2?'⛅':'☀️';
 const LUG={sai:[12.58,-81.70],pva:[13.35,-81.37]};let turno=0;
 const ahoraIsla=()=>new Date(Date.now()-5*36e5).toISOString();
 function curva(h){const i=h.time.findIndex(t=>t>=ahoraIsla().slice(0,13));if(i<0){$('horas').textContent='Sin datos por hora';return}
-const t=h.temperature_2m.slice(i,i+24),mx=Math.max(...t),mn=Math.min(...t),W=t.length*56,x=k=>k*56+28,y=v=>34+(mx-v)/((mx-mn)||1)*40;
+const t=h.temperature_2m.slice(i,i+24),mx=Math.max(...t),mn=Math.min(...t),W=t.length*56,x=k=>k*56+28,y=v=>34+(mx-v)/Math.max(mx-mn,6)*40;
 let o=`<svg width="${W}" height="160" fill="currentColor" font-size="13" text-anchor="middle"><polyline fill="none" stroke="#f4a259" stroke-width="4" points="${t.map((v,k)=>x(k)+','+y(v)).join(' ')}"/>`;
 t.forEach((v,k)=>{const j=i+k;o+=`<circle cx="${x(k)}" cy="${y(v)}" r="4" fill="#f4a259"/><text x="${x(k)}" y="${y(v)-10}">${Math.round(v)}°</text><text x="${x(k)}" y="100" font-size="20">${ico(h.weather_code[j])}</text><text x="${x(k)}" y="120">💧${h.precipitation_probability[j]??0}%</text><text x="${x(k)}" y="137">${Math.round(h.wind_speed_10m[j])} km/h</text><text x="${x(k)}" y="155">${k?h.time[j].slice(11,16):'Ahora'}</text>`});
 $('horas').innerHTML=o+'</svg>'}
@@ -111,25 +117,39 @@ curva(d.hourly)}
 function limpiar(){['temp','hum','vie','llu'].forEach(i=>$(i).textContent='--');$('sens').textContent='';$('dias').textContent='';$('horas').textContent='Sin datos por hora';$('cayos').textContent='Sin datos en vivo para calcularlo'}
 async function cargar(p){const yo=++turno,[la,lo]=LUG[p];limpiar();$('estado').textContent='Cargando…';$('fuente').textContent='';
 document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p));
-try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=America%2FBogota&forecast_days=7`);
+try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=America%2FBogota&forecast_days=16`);
 if(!r.ok)throw 0;const d=await r.json();if(yo!==turno)return;pintar(d);$('fuente').textContent='Pronóstico de Open-Meteo.com';
 try{localStorage.setItem('ult_'+p,JSON.stringify({t:Date.now(),d}))}catch(e){}}
 catch(e){if(yo!==turno)return;let u=null;try{u=JSON.parse(localStorage.getItem('ult_'+p))}catch(e){}
 if(u){pintar(u.d,true);$('fuente').textContent='⚠️ Sin señal. Datos guardados el '+new Date(u.t).toLocaleString('es-CO')+', pueden haber cambiado.';return}
 $('estado').textContent='Sin conexión al pronóstico';$('fuente').textContent='No hay datos guardados. Consulta el IDEAM.';
-if(p!=='sai')return;let m=null;try{const r=await fetch('pronostico.json');if(r.ok)m=await r.json()}catch(e){}
-if(!m)try{m=JSON.parse(localStorage.getItem('pron'))}catch(e){}
+if(p!=='sai')return;await listo;const m=leer(datos.pronostico||'');
 if(m&&m.length&&yo===turno){manual(m);$('fuente').textContent='Pronóstico cargado a mano por el creador. Revisa las fechas.'}}}
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>cargar(b.dataset.p));
 $('comp').onclick=()=>{const d={title:'ClimApp San Andrés',url:location.origin+location.pathname};if(navigator.share)navigator.share(d).catch(()=>{});else navigator.clipboard.writeText(d.url).then(()=>$('comp').textContent='Enlace copiado').catch(()=>{})};
 cargar('sai');
+setInterval(()=>{if(!document.hidden)cargar(document.querySelector('[data-p][aria-pressed=true]').dataset.p)},9e5);
 function manual(d){$('dias').replaceChildren(...d.map(x=>{const f=document.createElement('div');f.className='row';
 [x.fecha,x.cielo,x.min+'° / '+x.max+'°'].forEach(t=>{const e=document.createElement('span');e.textContent=t;f.append(e)});return f}))}
-const leer=()=>$('txt').value.trim().split('\n').map(l=>{const [fecha,min,max,cielo]=l.split(',').map(v=>v.trim());return{fecha,min,max,cielo}}).filter(x=>x.cielo);
-$('entrar').onclick=()=>{if($('cod').value==='SAI2026'){$('panel').hidden=false;$('login').hidden=true}else $('cod').value=''};
-$('guardar').onclick=()=>{const d=leer();if(!d.length){$('msg').textContent='Revisa el formato.';return}
-try{localStorage.setItem('pron',JSON.stringify(d));$('msg').textContent='Guardado en este dispositivo.'}catch(e){$('msg').textContent='No se pudo guardar.'}};
-$('copiar').onclick=()=>navigator.clipboard.writeText(JSON.stringify(leer())).then(()=>$('msg').textContent='Copiado. Súbelo como pronostico.json.').catch(()=>$('msg').textContent='No se pudo copiar.');
+const leer=t=>t.trim().split('\n').map(l=>{const [fecha,min,max,cielo]=l.split(',').map(v=>v.trim());return{fecha,min,max,cielo}}).filter(x=>x.cielo);
+let datos={aviso:'',recomendaciones:'',pronostico:''};
+function mostrar(){$('aviso').textContent=datos.aviso||'';$('aviso').hidden=!datos.aviso;
+$('extra').replaceChildren(...(datos.recomendaciones||'').split('\n').filter(x=>x.trim()).map(t=>{const e=document.createElement('div');e.className='box';e.textContent=t;return e}))}
+const listo=fetch('datos.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d){datos=d;mostrar()}}).catch(()=>{});
+$('entrar').onclick=async()=>{if($('cod').value.trim().toUpperCase()!=='SAI2026'){$('err').textContent='Código incorrecto';return}
+await listo;$('login').hidden=true;$('panel').hidden=false;$('e_aviso').value=datos.aviso||'';$('e_rec').value=datos.recomendaciones||'';$('txt').value=datos.pronostico||'';
+try{$('llave').value=localStorage.getItem('llave')||''}catch(e){}};
+$('guardar').onclick=async()=>{const k=$('llave').value.trim(),m=t=>$('msg').textContent=t;if(!k){m('Falta la llave de GitHub.');return}
+const nuevo={aviso:$('e_aviso').value.trim(),recomendaciones:$('e_rec').value.trim(),pronostico:$('txt').value.trim()};
+const url='https://api.github.com/repos/andreso940/andreso940.github.io/contents/datos.json',h={Authorization:'Bearer '+k,Accept:'application/vnd.github+json'};
+$('guardar').disabled=true;m('Publicando…');
+try{const g=await fetch(url,{headers:h,cache:'no-store'});if(!g.ok&&g.status!==404)throw g.status;
+const sha=g.ok?(await g.json()).sha:undefined;
+const bytes=new TextEncoder().encode(JSON.stringify(nuevo));
+const p=await fetch(url,{method:'PUT',headers:h,body:JSON.stringify({message:'Actualizar datos',content:btoa(String.fromCharCode(...bytes)),sha})});
+if(!p.ok)throw p.status;datos=nuevo;mostrar();try{localStorage.setItem('llave',k)}catch(e){}m('Publicado. Los demás lo verán en unos minutos.')}
+catch(e){m('No se pudo publicar ('+(typeof e==='number'?'error '+e+': revisa la llave y sus permisos':'sin conexión')+').')}
+$('guardar').disabled=false};
 let mapa;function cargarMapa(){if(location.hash!=='#map'||!window.L)return;
 if(mapa){mapa.invalidateSize();return}
 mapa=L.map('mapa').setView([12.54,-81.71],12);
